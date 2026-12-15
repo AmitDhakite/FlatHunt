@@ -117,7 +117,8 @@ if (window.L) {
 } else document.getElementById('map').innerHTML = '<p style="padding:14px">Map needs internet. The list below still works.</p>';
 
 // ---------- Filters ----------
-function counts() { const c = { all: 0, none: 0, todo: 0, short: 0, visited: 0, rejected: 0 }; ROWS.forEach(r => c[statusOf(r)]++); c.all = ROWS.length - c.rejected; return c; }
+const SEPARATE = ['short', 'rejected'];
+function counts() { const c = { all: 0, none: 0, todo: 0, short: 0, visited: 0, rejected: 0 }; ROWS.forEach(r => c[statusOf(r)]++); c.all = ROWS.length - c.short - c.rejected; return c; }
 function drawStatusChips() {
   const c = counts();
   const opts = [['all', 'Active'], ['none', 'Not marked'], ['todo', 'To visit'], ['short', 'Shortlist'], ['visited', 'Visited'], ['rejected', 'Rejected']];
@@ -134,8 +135,8 @@ document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => {
 document.getElementById('q').oninput = e => { state.q = e.target.value.toLowerCase(); render(); };
 
 function visible() {
-  // "Active" hides rejected flats; they only show under the Rejected tab
-  const list = ROWS.filter(r => (state.status === 'all' ? statusOf(r) !== 'rejected' : statusOf(r) === state.status)
+  // "Active" hides shortlisted and rejected flats; they only show under their own tabs
+  const list = ROWS.filter(r => (state.status === 'all' ? !SEPARATE.includes(statusOf(r)) : statusOf(r) === state.status)
     && (!state.furn || r.furn === state.furn) && (!state.owner || r.postedBy === 'Owner')
     && (!state.big || Number(r.sqft) >= 1800) && (!state.sure || ['confirmed', 'corrected'].includes(r.geo) || (store[r.id] && store[r.id].fix))
     && (!state.q || (nameOf(r) + ' ' + r.landmark + ' ' + ((store[r.id] && store[r.id].note) || '')).toLowerCase().includes(state.q)));
