@@ -81,6 +81,10 @@ textarea{width:100%;margin-top:6px;min-height:60px;padding:9px;border:1px solid 
 .legend{background:var(--card);color:var(--ink2);padding:6px 9px;border-radius:8px;border:1px solid var(--rule);font-size:11.5px;line-height:1.7}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
 .gym{background:var(--ink);color:var(--surface);border:2px solid var(--surface);border-radius:5px;font-weight:700;font-size:11px;text-align:center;line-height:17px}
+.locbtn{width:34px;height:34px;display:flex;align-items:center;justify-content:center;background:var(--card);color:var(--ink);border:2px solid rgba(0,0,0,.2);border-radius:4px;cursor:pointer}
+.locbtn.on{color:var(--link)}.locbtn.wait{opacity:.6}
+.medot{width:16px;height:16px;border-radius:50%;background:var(--ink);border:3px solid var(--surface);box-shadow:0 0 0 6px color-mix(in srgb,var(--ink) 25%,transparent)}
+.fromyou:empty{display:none}.fromyou{font-weight:600;color:var(--ink)}
 .leaflet-container{background:var(--bg)}
 #map.darkmap .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.92) contrast(.9) saturate(.6)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--card);color:var(--ink)}
@@ -172,7 +176,19 @@ function initMap() {
   lg.onAdd = () => L.DomUtil.create('div', 'legend');
   lg.addTo(map);
   map.on('click', e => { if (ui.pickFor) { setFix(ui.pickFor, e.latlng.lat, e.latlng.lng, 'map'); endPick(); } else hidePreview(); });
+  const loc = L.control({ position: 'topright' });
+  loc.onAdd = () => {
+    const b = L.DomUtil.create('div', 'locbtn' + (live.watch !== null ? ' on' : ''));
+    b.id = 'locbtn'; b.title = 'Show my live location';
+    b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M11 2h2v3.1A7 7 0 0 1 18.9 11H22v2h-3.1A7 7 0 0 1 13 18.9V22h-2v-3.1A7 7 0 0 1 5.1 13H2v-2h3.1A7 7 0 0 1 11 5.1zm1 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0 2.5a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z"/></svg>';
+    L.DomEvent.disableClickPropagation(b);
+    b.onclick = () => (live.watch === null ? startLive(true) : (here && map.setView([here.lat, here.lng], Math.max(map.getZoom(), 16))));
+    b.ondblclick = stopLive;
+    return b;
+  };
+  loc.addTo(map);
   applyTiles();
+  if (here) drawHere(false);
 }
 // OpenStreetMap tiles in both themes (no API key); dark mode darkens them with a CSS filter on the tile pane
 function applyTiles() {
@@ -183,6 +199,54 @@ function applyTiles() {
   }
   document.getElementById('map').classList.toggle('darkmap', isDark());
 }
+// ---------- Live location (stays on the phone; nothing is sent anywhere) ----------
+let here = null, hereMarker = null, hereCircle = null;
+const live = { watch: null, centred: false };
+const meKm = r => { if (!here) return 0; const [a, b] = pos(r); return distKm(here.lat, here.lng, a, b); };
+const fmtDist = km => km < 1 ? Math.round(km * 1000 / 10) * 10 + ' m' : km.toFixed(1) + ' km';
+const fromYou = r => (here ? fmtDist(meKm(r)) + ' from you' : '');
+function startLive(centre) {
+  if (!navigator.geolocation) return toast('This browser has no location access');
+  if (!window.isSecureContext) return toast('Live location needs the https:// link');
+  live.centred = !centre;
+  document.getElementById('locbtn')?.classList.add('on', 'wait');
+  live.watch = navigator.geolocation.watchPosition(p => {
+    const moved = !here || distKm(here.lat, here.lng, p.coords.latitude, p.coords.longitude) > 0.02;
+    here = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy };
+    document.getElementById('locbtn')?.classList.remove('wait');
+    drawHere(!live.centred);
+    live.centred = true;
+    if (moved) updateFromYou();
+  }, e => { toast(e.code === 1 ? 'Location permission denied. Allow it in your browser settings.' : 'Could not get your location'); stopLive(); },
+  { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  try { localStorage.setItem('flatHunt.live', '1'); } catch {}
+  if (centre) toast('Live location on. Double-tap the button to turn it off.');
+}
+function stopLive() {
+  if (live.watch !== null) navigator.geolocation.clearWatch(live.watch);
+  live.watch = null; here = null;
+  if (hereMarker) { hereMarker.remove(); hereCircle.remove(); hereMarker = hereCircle = null; }
+  document.getElementById('locbtn')?.classList.remove('on', 'wait');
+  try { localStorage.removeItem('flatHunt.live'); } catch {}
+  if (ui.sort === 'me') ui.sort = 'km';
+  render();
+}
+function drawHere(centre) {
+  if (!map || !here) return;
+  const ll = [here.lat, here.lng];
+  if (!hereMarker) {
+    hereCircle = L.circle(ll, { radius: here.acc, color: cssVar('--ink'), weight: 1, opacity: 0.4, fillOpacity: 0.08, interactive: false }).addTo(map);
+    hereMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="medot"></div>', iconSize: [22, 22] }), zIndexOffset: 2000, interactive: false }).addTo(map);
+  } else { hereMarker.setLatLng(ll); hereCircle.setLatLng(ll).setRadius(here.acc); }
+  if (centre) map.setView(ll, Math.max(map.getZoom(), 16));
+}
+// Update the "from you" text in place so typing in a note isn't interrupted
+function updateFromYou() {
+  document.querySelectorAll('.fromyou').forEach(s => { const r = byN(s.dataset.n); if (r) s.textContent = fromYou(r); });
+  if (!document.querySelector('#sort option[value=me]')) drawChips();
+  if (ui.sort === 'me' && !document.activeElement.matches('textarea,input')) render();
+}
+
 function drawMarkers(list) {
   if (!layer) return;
   layer.clearLayers();
@@ -207,13 +271,13 @@ function visible() {
     && (!ui.sure || ['confirmed', 'corrected'].includes(r.geo) || (store[r.id] && store[r.id].fix))
     && (!ui.notVisited || statusOf(r) !== 'visited')
     && (!ui.q || (nameOf(r) + ' ' + r.landmark + ' ' + ((store[r.id] && store[r.id].note) || '')).toLowerCase().includes(ui.q)));
-  const key = { km: kmOf, rent: r => r.rent, rentDesc: r => -r.rent, sqft: r => -(Number(r.sqft) || 0) }[ui.sort];
+  const key = { km: kmOf, me: meKm, rent: r => r.rent, rentDesc: r => -r.rent, sqft: r => -(Number(r.sqft) || 0) }[ui.sort];
   return list.sort((a, b) => (b.casa - a.casa) || (key(a) - key(b)));
 }
 function drawChips() {
   const c = (k, label, on) => '<button class="chip' + (on ? ' on' : '') + '" data-chip="' + k + '">' + label + '</button>';
   document.getElementById('chips').innerHTML =
-    '<select class="chip" id="sort" aria-label="Sort">' + [['km', 'Nearest'], ['rent', 'Cheapest'], ['rentDesc', 'Priciest'], ['sqft', 'Biggest']].map(([k, v]) => '<option value="' + k + '"' + (ui.sort === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>'
+    '<select class="chip" id="sort" aria-label="Sort">' + [['km', 'Nearest to gym'], ...(here ? [['me', 'Nearest to me']] : []), ['rent', 'Cheapest'], ['rentDesc', 'Priciest'], ['sqft', 'Biggest']].map(([k, v]) => '<option value="' + k + '"' + (ui.sort === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select>'
     + c('Full', 'Fully furnished', ui.furn === 'Full') + c('Semi', 'Semi furnished', ui.furn === 'Semi')
     + c('owner', 'Owners only', ui.owner) + c('big', '1,800+ sq ft', ui.big) + c('sure', 'Location checked', ui.sure)
     + (ui.tab === 'active' ? c('notVisited', 'Not visited yet', ui.notVisited) : '');
@@ -249,7 +313,7 @@ function card(r) {
     + '<div class="name">' + (r.casa ? '\u2605 ' : '') + esc(nameOf(r)) + (r.landmark ? '<small>' + esc(r.landmark) + '</small>' : '') + '</div>'
     + '<div class="price">' + rs(r.rent) + '<small>' + (r.maint === 'incl.' ? 'incl. maint.' : 'per month') + '</small></div></div>'
     + '<div class="facts"><span>' + (r.furn === 'Full' ? 'Fully furnished' : 'Semi furnished') + '</span>' + (r.sqft ? '<span>' + Number(r.sqft).toLocaleString('en-IN') + ' sq ft</span>' : '')
-    + (r.floor ? '<span>Floor ' + esc(r.floor) + '</span>' : '') + '<span>' + kmOf(r).toFixed(2) + ' km away</span>'
+    + (r.floor ? '<span>Floor ' + esc(r.floor) + '</span>' : '') + '<span>' + kmOf(r).toFixed(2) + ' km from gym</span><span class="fromyou" data-n="' + r.n + '">' + fromYou(r) + '</span>'
     + (r.available ? '<span>' + (r.available === 'Immediately' ? 'Available now' : 'From ' + esc(r.available)) + '</span>' : '') + '</div>'
     + '<div class="badges">' + visited + geoBadge(r) + (r.owner ? '<span class="badge">Owner · ' + r.source + '</span>' : '<span class="badge warn">Dealer' + (r.dealer ? ' (' + esc(r.dealer) + ')' : '') + ' · brokerage · ' + r.source + '</span>')
     + (r.alsoOn ? '<span class="badge">Also on ' + esc(r.alsoOn) + '</span>' : '') + (r.gym ? '<span class="badge">Gym</span>' : '') + (r.lift ? '<span class="badge">Lift</span>' : '') + '</div>'
@@ -378,4 +442,5 @@ function wireMore() {
 }
 
 render();
+try { if (localStorage.getItem('flatHunt.live')) startLive(false); } catch {}
 </script></body></html>
