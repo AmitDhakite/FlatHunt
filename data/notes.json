@@ -1,7 +1,7 @@
 {
  "version": 1,
- "updated": "2026-12-19T05:53:10.644Z",
- "from": "iPhone",
+ "updated": "2026-12-19T11:04:57.260Z",
+ "from": "Windows",
  "data": {
   "https://www.99acres.com/3-bhk-bedroom-apartment-flat-for-rent-in-raghavendra-colony-hyderabad-2200-sqft-spid-P96096290": {
    "status": "short"
@@ -153,7 +153,8 @@
    "status": "rejected"
   },
   "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kondapur-hyderabad-for-rs-60000/8a9ff582885b60e001885beb90ae0d53/detail": {
-   "status": "todo"
+   "status": "rejected",
+   "t": 1797678106349
   },
   "https://www.magicbricks.com/propertyDetails/3-BHK-1600-Sq-ft-Multistorey-Apartment-FOR-Rent-Jagruthi-Colony-in-Hyderabad&id=4d423837303237313635": {
    "status": "rejected"
@@ -168,13 +169,15 @@
    "status": "rejected"
   },
   "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kondapur-hyderabad-for-rs-49000/8a9f8a039377abab019377ea925a18c2/detail": {
-   "status": "todo"
+   "status": "rejected",
+   "t": 1797678241867
   },
   "https://www.magicbricks.com/propertyDetails/3-BHK-3000-Sq-ft-Multistorey-Apartment-FOR-Rent-Kondapur-in-Hyderabad&id=4d423830333534343131": {
    "status": "todo"
   },
   "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kondapur-hyderabad-for-rs-41000/8a9f916b731830fb01731ef2e96a42cf/detail": {
-   "status": "todo"
+   "status": "rejected",
+   "t": 1797678278649
   },
   "https://www.magicbricks.com/propertyDetails/3-BHK-1560-Sq-ft-Multistorey-Apartment-FOR-Rent-Kondapur-in-Hyderabad&id=4d423639373531303535": {
    "status": "visited",
@@ -185,13 +188,42 @@
    "status": "rejected"
   },
   "https://www.99acres.com/3-bhk-bedroom-apartment-flat-for-rent-in-kondapur-hyderabad-1400-sqft-spid-H95279474": {
-   "status": "todo"
+   "status": "rejected",
+   "t": 1797678273482
   },
   "https://www.99acres.com/3-bhk-bedroom-apartment-flat-for-rent-in-camelot-layout-hyderabad-1540-sqft-spid-K94857580": {
    "status": "rejected"
   },
   "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kondapur-hyderabad-for-rs-45000/8a9f844393a5f0ad0193a62551b01365/detail": {
    "status": "rejected"
+  },
+  "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kondapur-hyderabad-for-rs-40000/8a9fb78278c39e1a0178c442865a12b2/detail": {
+   "status": "rejected",
+   "t": 1797677544480
+  },
+  "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-sree-prabhupada-township-serilingampally-hyderabad-for-rs-35000/8aa9b163a1f2c20b01a1f2ef48dd1b19/detail": {
+   "status": "todo",
+   "t": 1797677780541
+  },
+  "https://www.99acres.com/3-bhk-bedroom-apartment-flat-for-rent-in-masjid-banda-kondapur-hyderabad-1100-sqft-spid-W95802168": {
+   "status": "rejected",
+   "t": 1797677847264
+  },
+  "https://www.99acres.com/3-bhk-bedroom-apartment-flat-for-rent-in-sri-sai-ram-nilayam-kondapur-hyderabad-1675-sqft-spid-S96660076": {
+   "status": "rejected",
+   "t": 1797677875263
+  },
+  "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kothaguda-hyderabad-for-rs-60000/8a9fb7838b7a7fc2018b7b3b5b1b7e10/detail": {
+   "status": "todo",
+   "t": 1797677993356
+  },
+  "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kondapur-hyderabad-for-rs-46500/8a9fb383956d45b801956d828d6d0117/detail": {
+   "status": "todo",
+   "t": 1797678048034
+  },
+  "https://www.nobroker.in/property/3-bhk-apartment-for-rent-in-kondapur-hyderabad-for-rs-42000/8aa9b0bfa287365f01a28791dfc21d62/detail": {
+   "status": "rejected",
+   "t": 1797678066732
   }
  }
 }
