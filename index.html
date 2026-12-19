@@ -363,10 +363,10 @@ function morePanel() {
   const c = { visited: 0, todo: 0, notes: 0, fixes: 0 };
   for (const r of ALL) { const m = store[r.id] || {}; if (m.status === 'visited') c.visited++; if (m.status === 'todo') c.todo++; if (m.note) c.notes++; if (m.fix) c.fixes++; }
   return '<div class="panel"><h3>Your progress</h3>' + c.visited + ' visited · ' + c.todo + ' to visit · ' + c.notes + ' with notes · ' + c.fixes + ' pins fixed</div>'
-    + '<div class="panel"><h3>Move notes to another device</h3>Your statuses, notes and pin fixes are saved in this browser on this device only. To copy them to another phone or laptop:'
-    + '<ol style="margin:6px 0 8px;padding-left:20px"><li>Here, tap <b>Send backup</b> and send the file to yourself (WhatsApp, email…).</li><li>On the other device, open this page → More → <b>Restore backup</b> and pick that file.</li></ol>'
-    + 'Restoring merges: for each flat, whichever device changed it last wins, so nothing newer gets overwritten.<br>'
-    + '<button id="export">Send backup</button><label class="btn">Restore backup<input type="file" id="import" accept=".txt,.json,text/plain,application/json" hidden></label><button id="share">Share my shortlist</button></div>'
+    + cloudPanel()
+    + '<div class="panel"><h3>Share</h3><button id="share">Share my shortlist</button>'
+    + '<details><summary>Backup file (works without GitHub)</summary>Saves your notes as a file you can keep or send. Restoring merges: for each flat, the more recent change wins.<br>'
+    + '<button id="export">Save backup file</button><label class="btn">Restore from file<input type="file" id="import" accept=".txt,.json,text/plain,application/json" hidden></label></details></div>'
     + '<div class="panel"><h3>About the locations</h3><b>Location checked</b>: another listing of the same building has a matching pin. <b>Location corrected</b>: this listing\'s pin was wrong and was moved to where other listings put the building. <b>Approximate</b> or <b>not cross-checked</b>: may be off, so use “Find on Maps”, or fix it under “Notes &amp; fix location”. “I\'m here” uses your phone\'s GPS when you are at the building.</div>'
     + '<div class="panel"><h3>About the data</h3>3 BHK, semi or fully furnished, bachelors OK, from NoBroker, Magicbricks and 99acres (13–19 Dec 2026). '
     + '<b>Within 1 km</b>: up to \u20B960,578 (Tulip Le Park excluded). <b>1–2 km</b>: same filters, 1 to 2 km from the gym. '
@@ -386,6 +386,100 @@ function mergeIn(incoming) {
   }
   try { localStorage.setItem(KEY, JSON.stringify(store)); } catch {}
   return { updated, keptHere };
+}
+
+// ---------- Cloud copy on GitHub: data/notes.json on the 'notes' branch of the public FlatHunt repo ----------
+// Restore works without a token (public repo). Push needs a token once per device: GitHub never allows anonymous writes.
+const CLOUD = { repo: 'AmitDhakite/FlatHunt', branch: 'notes', path: 'data/notes.json' };
+const CLOUD_KEY = 'flatHunt.cloud';
+const cloud = Object.assign({ token: '', pushed: 0, restored: 0, remoteUpdated: '', remoteFrom: '' },
+  (() => { try { return JSON.parse(localStorage.getItem(CLOUD_KEY)) || {}; } catch { return {}; } })());
+const saveCloud = () => { try { localStorage.setItem(CLOUD_KEY, JSON.stringify(cloud)); } catch {} };
+// One-time setup link from another device: ...#cloud=<token>
+(() => {
+  const m = location.hash.match(/cloud=([^&]+)/);
+  if (!m) return;
+  cloud.token = decodeURIComponent(m[1]); saveCloud();
+  history.replaceState(null, '', location.pathname + location.search);
+  setTimeout(() => toast('Push to cloud is now set up on this device'), 600);
+})();
+const b64enc = s => { const b = new TextEncoder().encode(s); let x = ''; for (let i = 0; i < b.length; i += 0x8000) x += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(x); };
+const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const ghHeaders = () => ({ Accept: 'application/vnd.github+json', ...(cloud.token ? { Authorization: 'Bearer ' + cloud.token } : {}) });
+async function cloudGet() {
+  const res = await fetch('https://api.github.com/repos/' + CLOUD.repo + '/contents/' + CLOUD.path + '?ref=' + CLOUD.branch, { cache: 'no-store', headers: ghHeaders() });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error({ 401: 'GitHub rejected the saved token. Remove it under Settings and add a new one.', 403: 'GitHub is limiting requests right now. Try again in a few minutes.' }[res.status] || 'GitHub error ' + res.status);
+  const f = await res.json();
+  return { sha: f.sha, doc: JSON.parse(b64dec(f.content)) };
+}
+async function cloudPut(sha) {
+  const body = { message: 'Notes from ' + deviceName(), branch: CLOUD.branch,
+    content: b64enc(JSON.stringify({ version: 1, updated: new Date().toISOString(), from: deviceName(), data: store }, null, 1)), ...(sha ? { sha } : {}) };
+  const res = await fetch('https://api.github.com/repos/' + CLOUD.repo + '/contents/' + CLOUD.path, { method: 'PUT', headers: ghHeaders(), body: JSON.stringify(body) });
+  if (res.status === 409 || res.status === 422) return false; // another device pushed in between: merge again
+  if (!res.ok) throw new Error({ 401: 'GitHub rejected the token. Check it under Settings.', 403: 'The token can\'t write to ' + CLOUD.repo + '. It needs Contents: Read and write.', 404: 'The token can\'t see ' + CLOUD.repo + '. Give it access to that repo.' }[res.status] || 'GitHub error ' + res.status);
+  return true;
+}
+function busy(btn, label) { if (!btn) return; if (label) { btn.dataset.label = btn.textContent; btn.textContent = label; btn.disabled = true; } else { btn.textContent = btn.dataset.label || btn.textContent; btn.disabled = false; } }
+async function pushCloud(btn) {
+  if (!cloud.token) { toast('Pushing needs your GitHub token once on this device. Open Settings below.'); const d = document.getElementById('cloudSettings'); if (d) d.open = true; return; }
+  busy(btn, 'Pushing…');
+  try {
+    for (let i = 0; i < 3; i++) {
+      const cur = await cloudGet();
+      const merged = cur ? mergeIn(cur.doc.data || {}) : { updated: 0 };
+      if (await cloudPut(cur && cur.sha)) {
+        cloud.pushed = Date.now(); saveCloud(); render();
+        return toast('Pushed to GitHub' + (merged.updated ? ' (also pulled in ' + merged.updated + ' newer change' + (merged.updated === 1 ? '' : 's') + ' from your other devices)' : ''));
+      }
+    }
+    throw new Error('the cloud file kept changing, try again');
+  } catch (e) { toast('Push failed: ' + e.message); } finally { busy(btn); }
+}
+async function restoreCloud(btn) {
+  busy(btn, 'Restoring…');
+  try {
+    const cur = await cloudGet();
+    if (!cur) return toast('Nothing in the cloud yet. Tap Push to cloud on your main device first.');
+    const { updated, keptHere } = mergeIn(cur.doc.data || {});
+    Object.assign(cloud, { restored: Date.now(), remoteUpdated: cur.doc.updated || '', remoteFrom: cur.doc.from || '' }); saveCloud(); render();
+    toast(updated + ' flat' + (updated === 1 ? '' : 's') + ' updated from the cloud' + (keptHere ? ', ' + keptHere + ' kept (newer on this device)' : ''));
+  } catch (e) { toast('Restore failed: ' + e.message); } finally { busy(btn); }
+}
+const when = t => t ? new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'never';
+function cloudPanel() {
+  return '<div class="panel"><h3>Cloud (GitHub)</h3>Save your statuses, notes and pin fixes to your FlatHunt repo, then restore them on any device. Both buttons merge: for each flat, the more recent change wins.<br>'
+    + '<button id="cloudPush">Push to cloud</button><button id="cloudRestore">Restore from cloud</button>'
+    + '<div class="geonote">This device: last push ' + when(cloud.pushed) + ' · last restore ' + when(cloud.restored)
+    + (cloud.remoteUpdated ? ' · cloud copy from ' + esc(cloud.remoteFrom || 'a device') + ', ' + when(cloud.remoteUpdated) : '') + '</div>'
+    + '<details id="cloudSettings"><summary>Settings</summary>'
+    + (cloud.token
+      ? 'Push is set up on this device.<br><button id="cloudLink">Copy setup link for another device</button><button id="cloudForget">Remove token</button>'
+        + '<div class="geonote">The setup link contains your token, so only send it to yourself.</div>'
+      : 'Restoring works without anything. To <b>push</b> from this device, GitHub needs a token once:'
+        + '<ol style="margin:6px 0;padding-left:20px"><li>Open <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">new fine-grained token</a>.</li>'
+        + '<li>Repository access: <b>Only select repositories → FlatHunt</b>. Permissions → Repository → <b>Contents: Read and write</b>. Generate and copy it.</li>'
+        + '<li>Paste it here. On your other devices, use “Copy setup link” instead of repeating this.</li></ol>'
+        + '<input id="cloudToken" type="password" placeholder="github_pat_…" autocomplete="off" style="width:100%;margin:4px 0 6px;padding:9px 10px;border:1px solid var(--rule);border-radius:9px;background:var(--surface)">'
+        + '<button id="cloudSave">Save token</button>')
+    + '<div class="geonote">The FlatHunt repo is public, so anyone who finds the notes file can read it.</div></details></div>';
+}
+function wireCloud() {
+  const q = id => document.getElementById(id);
+  q('cloudPush').onclick = e => pushCloud(e.currentTarget);
+  q('cloudRestore').onclick = e => restoreCloud(e.currentTarget);
+  if (q('cloudSave')) q('cloudSave').onclick = () => {
+    const t = q('cloudToken').value.trim();
+    if (!/^(github_pat_|ghp_)/.test(t)) return toast('That doesn\'t look like a GitHub token (it starts with github_pat_)');
+    cloud.token = t; saveCloud(); render(); toast('Token saved. Tap Push to cloud.');
+  };
+  if (q('cloudForget')) q('cloudForget').onclick = () => { if (confirm('Remove the token from this device? Restoring will still work.')) { cloud.token = ''; saveCloud(); render(); } };
+  if (q('cloudLink')) q('cloudLink').onclick = () => {
+    const link = location.origin + location.pathname + '#cloud=' + encodeURIComponent(cloud.token);
+    if (navigator.share) navigator.share({ text: 'Flat Hunt setup link (opens push-to-cloud on that device): ' + link }).catch(() => {});
+    else navigator.clipboard.writeText(link).then(() => toast('Setup link copied'));
+  };
 }
 
 // ---------- Render ----------
@@ -473,6 +567,7 @@ function toast(text, btn, fn, sticky) {
 
 // ---------- Backup / restore / share ----------
 function wireMore() {
+  wireCloud();
   document.getElementById('export').onclick = async () => {
     // Plain-text file: phones' share sheets accept text/plain but often refuse application/json
     const name = 'flat-hunt-notes-' + new Date().toISOString().slice(0, 10) + '.txt';
